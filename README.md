@@ -1,2 +1,1 @@
-# FourDotsAI
-AI-powered Connect Four game built with Java and Swing.
+# FourDotsAI             An AI-powered Connect Four game built in Java...
