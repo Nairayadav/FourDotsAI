@@ -1,276 +1,586 @@
+import com.fourdots.ai.AIPlayer;
+import com.fourdots.ai.Difficulty;
+import com.fourdots.model.GameBoard;
+
 import javax.swing.*;
 import java.awt.*;
 
 public class ConnectFourAI extends JFrame {
-    private final int ROWS = 6;
-    private final int COLS = 7;
-    private final JButton[] buttons = new JButton[COLS];
-    private final int[][] board = new int[ROWS][COLS];
-    private final CellPanel[][] boardCells = new CellPanel[ROWS][COLS];
-    private final JPanel boardPanel = new JPanel(new GridLayout(ROWS, COLS));
-    private boolean playerOneTurn = true; // true = Player1, false = Player2/AI
-    private boolean singlePlayer = true;  // true = vs AI, false = vs Player2
-    private final int AI_PLAYER = 2;
-    private final int HUMAN_PLAYER = 1;
-    private final int DEPTH = 5; // AI search depth
+
+    private final JButton[] columnButtons =
+            new JButton[GameBoard.COLS];
+
+    private final GameBoard gameBoard = new GameBoard();
+
+    private final CellPanel[][] boardCells =
+            new CellPanel[GameBoard.ROWS][GameBoard.COLS];
+
+    private final JPanel boardPanel =
+            new JPanel(new GridLayout(
+                    GameBoard.ROWS,
+                    GameBoard.COLS,
+                    5,
+                    5
+            ));
+
+    private boolean playerOneTurn = true;
+    private boolean singlePlayer = true;
+    private boolean gameOver = false;
+
+    private Difficulty difficulty = Difficulty.INTERMEDIATE;
+
+    private AIPlayer aiPlayer = new AIPlayer(
+            GameBoard.PLAYER_TWO,
+            difficulty
+    );
+
+    private final JLabel statusLabel =
+            new JLabel("Your turn", SwingConstants.CENTER);
 
     public ConnectFourAI() {
-        setTitle("Connect Four with Minimax AI");
-        setSize(700, 650);
-        setDefaultCloseOperation(EXIT_ON_CLOSE);
-        setLayout(new BorderLayout());
 
-        // Top buttons
-        JPanel topPanel = new JPanel();
-        for (int i = 0; i < COLS; i++) {
-            final int col = i;
-            buttons[i] = new JButton("↓");
-            buttons[i].setFont(new Font("Arial", Font.BOLD, 24));
-            buttons[i].addActionListener(e -> makeMove(col));
-            topPanel.add(buttons[i]);
+        setTitle("Four Dots AI - Ultimate Edition");
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
+        setSize(760, 720);
+        setMinimumSize(new Dimension(650, 600));
+        setLocationRelativeTo(null);
+
+        setLayout(new BorderLayout(10, 10));
+
+        createTopPanel();
+        createBoard();
+        createBottomPanel();
+
+        updateStatus();
+    }
+
+    private void createTopPanel() {
+
+        JPanel topPanel = new JPanel(
+                new FlowLayout(FlowLayout.CENTER, 8, 12)
+        );
+
+        for (int col = 0; col < GameBoard.COLS; col++) {
+
+            final int selectedColumn = col;
+
+            JButton button = new JButton("↓");
+            button.setFont(new Font("Arial", Font.BOLD, 20));
+            button.setFocusPainted(false);
+
+            button.addActionListener(
+                    e -> handlePlayerMove(selectedColumn)
+            );
+
+            columnButtons[col] = button;
+            topPanel.add(button);
         }
 
-        JButton toggleMode = new JButton("Switch Mode");
-        toggleMode.addActionListener(e -> {
-            singlePlayer = !singlePlayer;
-            resetBoard();
-            JOptionPane.showMessageDialog(this,
-                    singlePlayer ? "Single Player Mode (vs AI)" : "Two Player Mode");
-        });
-        topPanel.add(toggleMode);
-        add(topPanel, BorderLayout.NORTH);
+        JButton modeButton = new JButton("Game Mode");
 
-        // Board cells
-        for (int r = 0; r < ROWS; r++) {
-            for (int c = 0; c < COLS; c++) {
-                boardCells[r][c] = new CellPanel();
-                boardPanel.add(boardCells[r][c]);
+        modeButton.addActionListener(e -> selectGameMode());
+
+        JButton difficultyButton = new JButton("Difficulty");
+
+        difficultyButton.addActionListener(
+                e -> selectDifficulty()
+        );
+
+        JButton restartButton = new JButton("New Game");
+
+        restartButton.addActionListener(
+                e -> resetGame()
+        );
+
+        topPanel.add(modeButton);
+        topPanel.add(difficultyButton);
+        topPanel.add(restartButton);
+
+        add(topPanel, BorderLayout.NORTH);
+    }
+
+    private void createBoard() {
+
+        boardPanel.setBackground(new Color(30, 41, 90));
+        boardPanel.setBorder(
+                BorderFactory.createEmptyBorder(12, 12, 12, 12)
+        );
+
+        for (int row = 0; row < GameBoard.ROWS; row++) {
+
+            for (int col = 0; col < GameBoard.COLS; col++) {
+
+                CellPanel cell = new CellPanel();
+
+                boardCells[row][col] = cell;
+                boardPanel.add(cell);
             }
         }
+
         add(boardPanel, BorderLayout.CENTER);
     }
 
-    private void makeMove(int col) {
-        int row = getAvailableRow(col);
-        if (row == -1) return;
+    private void createBottomPanel() {
 
-        board[row][col] = playerOneTurn ? HUMAN_PLAYER : AI_PLAYER;
-        updateBoard();
+        JPanel bottomPanel = new JPanel(new BorderLayout());
 
-        if (checkWin(playerOneTurn ? HUMAN_PLAYER : AI_PLAYER)) {
-            highlightWinningDiscs(playerOneTurn ? HUMAN_PLAYER : AI_PLAYER);
-            JOptionPane.showMessageDialog(this,
-                    (playerOneTurn ? "Player 1" : (singlePlayer ? "AI" : "Player 2")) + " Wins!");
-            resetBoard();
+        statusLabel.setFont(
+                new Font("Arial", Font.BOLD, 18)
+        );
+
+        statusLabel.setBorder(
+                BorderFactory.createEmptyBorder(10, 10, 15, 10)
+        );
+
+        bottomPanel.add(statusLabel, BorderLayout.CENTER);
+
+        add(bottomPanel, BorderLayout.SOUTH);
+    }
+
+    private void selectGameMode() {
+
+        String[] options = {
+                "Player vs AI",
+                "Two Player"
+        };
+
+        String selected = (String) JOptionPane.showInputDialog(
+                this,
+                "Choose your game mode:",
+                "Game Mode",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                singlePlayer ? options[0] : options[1]
+        );
+
+        if (selected == null) {
             return;
         }
 
-        if (isBoardFull()) {
-            JOptionPane.showMessageDialog(this, "Draw!");
-            resetBoard();
+        singlePlayer = selected.equals(options[0]);
+
+        resetGame();
+    }
+
+    private void selectDifficulty() {
+
+        Difficulty[] difficulties = Difficulty.values();
+
+        String[] options = new String[difficulties.length];
+
+        for (int i = 0; i < difficulties.length; i++) {
+            options[i] = difficulties[i].getDisplayName();
+        }
+
+        String selected = (String) JOptionPane.showInputDialog(
+                this,
+                "Choose AI difficulty:",
+                "AI Difficulty",
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                difficulty.getDisplayName()
+        );
+
+        if (selected == null) {
+            return;
+        }
+
+        for (Difficulty level : difficulties) {
+
+            if (level.getDisplayName().equals(selected)) {
+
+                difficulty = level;
+
+                aiPlayer = new AIPlayer(
+                        GameBoard.PLAYER_TWO,
+                        difficulty
+                );
+
+                break;
+            }
+        }
+
+        resetGame();
+    }
+
+    private void handlePlayerMove(int col) {
+
+        if (gameOver) {
+            return;
+        }
+
+        if (singlePlayer && !playerOneTurn) {
+            return;
+        }
+
+        makeMove(col);
+    }
+
+    private void makeMove(int col) {
+
+        if (gameOver) {
+            return;
+        }
+
+        int currentPlayer = playerOneTurn
+                ? GameBoard.PLAYER_ONE
+                : GameBoard.PLAYER_TWO;
+
+        if (!gameBoard.dropDisc(col, currentPlayer)) {
+            return;
+        }
+
+        updateBoard();
+
+        if (gameBoard.checkWin(currentPlayer)) {
+
+            gameOver = true;
+
+            highlightWinningDiscs(currentPlayer);
+
+            String winner;
+
+            if (singlePlayer) {
+                winner = currentPlayer == GameBoard.PLAYER_ONE
+                        ? "You"
+                        : "AI";
+            } else {
+                winner = currentPlayer == GameBoard.PLAYER_ONE
+                        ? "Player 1"
+                        : "Player 2";
+            }
+
+            statusLabel.setText(winner + " wins!");
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    winner + " wins!",
+                    "Game Over",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            updateControls();
+            return;
+        }
+
+        if (gameBoard.isFull()) {
+
+            gameOver = true;
+
+            statusLabel.setText("It's a draw!");
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "The game is a draw!",
+                    "Game Over",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            updateControls();
             return;
         }
 
         playerOneTurn = !playerOneTurn;
 
+        updateStatus();
+        updateControls();
+
         if (singlePlayer && !playerOneTurn) {
-            aiMove();
+            playAIMove();
         }
     }
 
-    private void aiMove() {
-        int bestScore = Integer.MIN_VALUE;
-        int bestCol = -1;
+    private void playAIMove() {
 
-        for (int col = 0; col < COLS; col++) {
-            int row = getAvailableRow(col);
-            if (row != -1) {
-                board[row][col] = AI_PLAYER;
-                int score = minimax(board, DEPTH - 1, false, Integer.MIN_VALUE, Integer.MAX_VALUE);
-                board[row][col] = 0;
-                if (score > bestScore) {
-                    bestScore = score;
-                    bestCol = col;
-                }
-            }
+        if (gameOver) {
+            return;
         }
 
-        if (bestCol != -1) {
-            makeMove(bestCol);
-        }
-    }
+        setControlsEnabled(false);
+        statusLabel.setText("AI is thinking...");
 
-    private int minimax(int[][] state, int depth, boolean maximizing, int alpha, int beta) {
-        if (checkWin(AI_PLAYER)) return 1000 + depth;
-        if (checkWin(HUMAN_PLAYER)) return -1000 - depth;
-        if (isBoardFull() || depth == 0) return evaluateBoard();
+        SwingWorker<Integer, Void> worker =
+                new SwingWorker<>() {
 
-        if (maximizing) {
-            int maxEval = Integer.MIN_VALUE;
-            for (int col = 0; col < COLS; col++) {
-                int row = getAvailableRow(state, col);
-                if (row != -1) {
-                    state[row][col] = AI_PLAYER;
-                    int eval = minimax(state, depth - 1, false, alpha, beta);
-                    state[row][col] = 0;
-                    maxEval = Math.max(maxEval, eval);
-                    alpha = Math.max(alpha, eval);
-                    if (beta <= alpha) break;
-                }
-            }
-            return maxEval;
-        } else {
-            int minEval = Integer.MAX_VALUE;
-            for (int col = 0; col < COLS; col++) {
-                int row = getAvailableRow(state, col);
-                if (row != -1) {
-                    state[row][col] = HUMAN_PLAYER;
-                    int eval = minimax(state, depth - 1, true, alpha, beta);
-                    state[row][col] = 0;
-                    minEval = Math.min(minEval, eval);
-                    beta = Math.min(beta, eval);
-                    if (beta <= alpha) break;
-                }
-            }
-            return minEval;
-        }
-    }
+                    @Override
+                    protected Integer doInBackground() {
 
-    private int evaluateBoard() {
-        int score = 0;
-        for (int r = 0; r < ROWS; r++) {
-            if (board[r][COLS / 2] == AI_PLAYER) score += 3;
-            if (board[r][COLS / 2] == HUMAN_PLAYER) score -= 3;
-        }
-        return score;
-    }
+                        return aiPlayer.getBestMove(gameBoard);
+                    }
 
-    private int getAvailableRow(int col) {
-        return getAvailableRow(board, col);
-    }
+                    @Override
+                    protected void done() {
 
-    private int getAvailableRow(int[][] state, int col) {
-        for (int r = ROWS - 1; r >= 0; r--) {
-            if (state[r][col] == 0) return r;
-        }
-        return -1;
-    }
+                        try {
 
-    private boolean isBoardFull() {
-        for (int c = 0; c < COLS; c++) {
-            if (board[0][c] == 0) return false;
-        }
-        return true;
-    }
+                            if (gameOver) {
+                                return;
+                            }
 
-    private boolean checkWin(int player) {
-        // Horizontal
-        for (int r = 0; r < ROWS; r++)
-            for (int c = 0; c < COLS - 3; c++)
-                if (board[r][c] == player && board[r][c + 1] == player &&
-                        board[r][c + 2] == player && board[r][c + 3] == player)
-                    return true;
+                            int col = get();
 
-        // Vertical
-        for (int c = 0; c < COLS; c++)
-            for (int r = 0; r < ROWS - 3; r++)
-                if (board[r][c] == player && board[r + 1][c] == player &&
-                        board[r + 2][c] == player && board[r + 3][c] == player)
-                    return true;
+                            if (col == -1) {
+                                gameOver = true;
+                                statusLabel.setText("No valid moves!");
+                                return;
+                            }
 
-        // Diagonal \
-        for (int r = 3; r < ROWS; r++)
-            for (int c = 0; c < COLS - 3; c++)
-                if (board[r][c] == player && board[r - 1][c + 1] == player &&
-                        board[r - 2][c + 2] == player && board[r - 3][c + 3] == player)
-                    return true;
+                            makeMove(col);
 
-        // Diagonal /
-        for (int r = 0; r < ROWS - 3; r++)
-            for (int c = 0; c < COLS - 3; c++)
-                if (board[r][c] == player && board[r + 1][c + 1] == player &&
-                        board[r + 2][c + 2] == player && board[r + 3][c + 3] == player)
-                    return true;
+                        } catch (Exception exception) {
 
-        return false;
-    }
+                            gameOver = true;
 
-    private void highlightWinningDiscs(int player) {
-        // Same logic as checkWin but set green border for winning discs
-        for (int r = 0; r < ROWS; r++)
-            for (int c = 0; c < COLS - 3; c++)
-                if (board[r][c] == player && board[r][c + 1] == player &&
-                        board[r][c + 2] == player && board[r][c + 3] == player) {
-                    for (int i = 0; i < 4; i++)
-                        boardCells[r][c + i].setBorder(BorderFactory.createLineBorder(Color.GREEN, 3));
-                    return;
-                }
-        for (int c = 0; c < COLS; c++)
-            for (int r = 0; r < ROWS - 3; r++)
-                if (board[r][c] == player && board[r + 1][c] == player &&
-                        board[r + 2][c] == player && board[r + 3][c] == player) {
-                    for (int i = 0; i < 4; i++)
-                        boardCells[r + i][c].setBorder(BorderFactory.createLineBorder(Color.GREEN, 3));
-                    return;
-                }
-        for (int r = 3; r < ROWS; r++)
-            for (int c = 0; c < COLS - 3; c++)
-                if (board[r][c] == player && board[r - 1][c + 1] == player &&
-                        board[r - 2][c + 2] == player && board[r - 3][c + 3] == player) {
-                    for (int i = 0; i < 4; i++)
-                        boardCells[r - i][c + i].setBorder(BorderFactory.createLineBorder(Color.GREEN, 3));
-                    return;
-                }
-        for (int r = 0; r < ROWS - 3; r++)
-            for (int c = 0; c < COLS - 3; c++)
-                if (board[r][c] == player && board[r + 1][c + 1] == player &&
-                        board[r + 2][c + 2] == player && board[r + 3][c + 3] == player) {
-                    for (int i = 0; i < 4; i++)
-                        boardCells[r + i][c + i].setBorder(BorderFactory.createLineBorder(Color.GREEN, 3));
-                    return;
-                }
+                            JOptionPane.showMessageDialog(
+                                    ConnectFourAI.this,
+                                    "The AI could not make a move: "
+                                            + exception.getMessage(),
+                                    "AI Error",
+                                    JOptionPane.ERROR_MESSAGE
+                            );
+
+                        } finally {
+
+                            updateControls();
+                        }
+                    }
+                };
+
+        worker.execute();
     }
 
     private void updateBoard() {
-        for (int r = 0; r < ROWS; r++)
-            for (int c = 0; c < COLS; c++)
-                boardCells[r][c].setValue(board[r][c]);
+
+        for (int row = 0; row < GameBoard.ROWS; row++) {
+
+            for (int col = 0; col < GameBoard.COLS; col++) {
+
+                boardCells[row][col].setValue(
+                        gameBoard.getCell(row, col)
+                );
+            }
+        }
+
+        boardPanel.repaint();
     }
 
-    private void resetBoard() {
-        for (int r = 0; r < ROWS; r++)
-            for (int c = 0; c < COLS; c++) {
-                board[r][c] = 0;
-                boardCells[r][c].setBorder(BorderFactory.createLineBorder(Color.BLACK));
+    private void updateStatus() {
+
+        if (gameOver) {
+            return;
+        }
+
+        if (singlePlayer) {
+
+            statusLabel.setText(
+                    playerOneTurn
+                            ? "Your turn — Red"
+                            : "AI's turn — Yellow"
+            );
+
+        } else {
+
+            statusLabel.setText(
+                    playerOneTurn
+                            ? "Player 1's turn — Red"
+                            : "Player 2's turn — Yellow"
+            );
+        }
+    }
+
+    private void updateControls() {
+
+        boolean enabled = !gameOver
+                && !(singlePlayer && !playerOneTurn);
+
+        setControlsEnabled(enabled);
+    }
+
+    private void setControlsEnabled(boolean enabled) {
+
+        for (int col = 0; col < GameBoard.COLS; col++) {
+
+            columnButtons[col].setEnabled(
+                    enabled
+                            && gameBoard.getValidMoves().contains(col)
+            );
+        }
+    }
+
+    private void highlightWinningDiscs(int player) {
+
+        int[][] directions = {
+                {0, 1},
+                {1, 0},
+                {1, 1},
+                {-1, 1}
+        };
+
+        for (int row = 0; row < GameBoard.ROWS; row++) {
+
+            for (int col = 0; col < GameBoard.COLS; col++) {
+
+                if (gameBoard.getCell(row, col) != player) {
+                    continue;
+                }
+
+                for (int[] direction : directions) {
+
+                    int rowStep = direction[0];
+                    int colStep = direction[1];
+
+                    int endRow = row + 3 * rowStep;
+                    int endCol = col + 3 * colStep;
+
+                    if (endRow < 0
+                            || endRow >= GameBoard.ROWS
+                            || endCol < 0
+                            || endCol >= GameBoard.COLS) {
+                        continue;
+                    }
+
+                    boolean winningSequence = true;
+
+                    for (int i = 1; i < 4; i++) {
+
+                        if (gameBoard.getCell(
+                                row + i * rowStep,
+                                col + i * colStep
+                        ) != player) {
+
+                            winningSequence = false;
+                            break;
+                        }
+                    }
+
+                    if (winningSequence) {
+
+                        for (int i = 0; i < 4; i++) {
+
+                            boardCells[
+                                    row + i * rowStep
+                                    ][
+                                    col + i * colStep
+                                    ].setWinning(true);
+                        }
+
+                        return;
+                    }
+                }
             }
+        }
+    }
+
+    private void resetGame() {
+
+        gameBoard.reset();
+
         playerOneTurn = true;
+        gameOver = false;
+
+        for (int row = 0; row < GameBoard.ROWS; row++) {
+
+            for (int col = 0; col < GameBoard.COLS; col++) {
+
+                boardCells[row][col].setWinning(false);
+            }
+        }
+
         updateBoard();
+        updateStatus();
+        updateControls();
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new ConnectFourAI().setVisible(true));
+
+        SwingUtilities.invokeLater(() -> {
+
+            ConnectFourAI game = new ConnectFourAI();
+            game.setVisible(true);
+
+        });
     }
 
-    // Inner class for each board cell
-    class CellPanel extends JPanel {
-        private int value = 0; // 0 = empty, 1 = player, 2 = AI
+    private static class CellPanel extends JPanel {
 
-        public void setValue(int val) {
-            value = val;
+        private int value = GameBoard.EMPTY;
+        private boolean winning;
+
+        public CellPanel() {
+
+            setPreferredSize(new Dimension(65, 65));
+            setBackground(new Color(30, 41, 90));
+        }
+
+        public void setValue(int value) {
+
+            this.value = value;
+            repaint();
+        }
+
+        public void setWinning(boolean winning) {
+
+            this.winning = winning;
             repaint();
         }
 
         @Override
         protected void paintComponent(Graphics g) {
+
             super.paintComponent(g);
-            g.setColor(Color.LIGHT_GRAY);
-            g.fillRect(0, 0, getWidth(), getHeight());
 
-            if (value == 0) g.setColor(Color.WHITE);
-            else if (value == 1) g.setColor(Color.RED);
-            else g.setColor(Color.YELLOW);
+            Graphics2D g2 = (Graphics2D) g.create();
 
-            g.fillOval(10, 10, getWidth() - 20, getHeight() - 20);
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            int diameter = Math.min(getWidth(), getHeight()) - 14;
+
+            int x = (getWidth() - diameter) / 2;
+            int y = (getHeight() - diameter) / 2;
+
+            g2.setColor(new Color(15, 23, 55));
+
+            g2.fillOval(x, y, diameter, diameter);
+
+            if (value == GameBoard.PLAYER_ONE) {
+
+                g2.setColor(new Color(255, 75, 110));
+
+            } else if (value == GameBoard.PLAYER_TWO) {
+
+                g2.setColor(new Color(255, 205, 75));
+
+            } else {
+
+                g2.setColor(new Color(225, 230, 245));
+            }
+
+            g2.fillOval(
+                    x + 4,
+                    y + 4,
+                    diameter - 8,
+                    diameter - 8
+            );
+
+            if (winning) {
+
+                g2.setColor(new Color(100, 255, 160));
+                g2.setStroke(new BasicStroke(4));
+
+                g2.drawOval(
+                        x + 2,
+                        y + 2,
+                        diameter - 4,
+                        diameter - 4
+                );
+            }
+
+            g2.dispose();
         }
     }
 }
